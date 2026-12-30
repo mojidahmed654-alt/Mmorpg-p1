@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Realms of Eldoria — Playable RPG</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101b19;color:#fff;font-family:system-ui,Arial}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;text-shadow:0 2px 4px #000;font-size:13px}
+.panel{background:#10231ddd;border:1px solid #d9b96c;border-radius:10px;padding:8px 10px;max-width:48%}
+#quest{position:fixed;right:8px;top:78px;max-width:190px;background:#10231ddd;border:1px solid #d9b96c;border-radius:10px;padding:8px;font-size:12px}
+#msg{position:fixed;top:43%;left:50%;transform:translate(-50%,-50%);background:#101b19dd;border:1px solid #e6c879;border-radius:12px;padding:10px 15px;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#07130ddd,#07130dee),radial-gradient(circle,#315c43,#08110f);z-index:4;padding:18px;text-align:center}
+#card{max-width:480px;background:#142a25;border:1px solid #d9b96c;border-radius:18px;padding:24px;box-shadow:0 15px 60px #000}
+h1{color:#f2d58e;font-size:clamp(27px,7vw,42px);margin:0 0 5px}p{color:#d1e1d6;line-height:1.5}
+button{border:1px solid #e6c879;background:#243f35;color:white;border-radius:10px;padding:11px 14px;font-weight:700;font-size:14px}
+#play{font-size:17px;padding:13px 25px;margin-top:8px}
+#controls{position:fixed;bottom:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#stick{width:125px;height:125px;border-radius:50%;border:2px solid #ffffff66;background:#ffffff22;position:relative;pointer-events:auto;touch-action:none}
+#nub{position:absolute;width:48px;height:48px;border-radius:50%;background:#ffffff99;left:36px;top:36px}
+#buttons{display:grid;grid-template-columns:repeat(2,auto);gap:7px;pointer-events:auto}
+#buttons button{min-width:66px;min-height:48px}
+#hint{position:fixed;bottom:145px;left:10px;background:#10231dbb;padding:6px 9px;border-radius:8px;font-size:11px;color:#dbe8df;pointer-events:none}
+@media(min-width:700px){#controls{max-width:700px;left:50%;transform:translateX(-50%)}#stick{width:110px;height:110px}#nub{left:30px;top:30px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="panel"><b style="color:#f3d58b">AETHERFALL</b><br>❤️ <span id="hp">100</span> &nbsp; ⭐ Lv <span id="lv">1</span><br>XP <span id="xp">0</span> · 🪙 <span id="gold">0</span> · 🎒 <span id="loot">0</span></div>
+ <div class="panel" style="text-align:right">REALMS OF ELDORIA<br><span id="mode">TPP</span> · <span id="zone">Kingdom</span></div>
+</div>
+<div id="quest"><b style="color:#f3d58b">GUILD MISSION</b><div id="questText">Guild Master-এর কাছে যাও এবং E চাপো।</div></div>
+<div id="msg"></div>
+<div id="hint">PC: WASD move · Space jump · Shift run · J attack · E interact · V camera</div>
+<div id="controls">
+ <div id="stick"><div id="nub"></div></div>
+ <div id="buttons"><button id="attack">⚔ Attack</button><button id="interact">E · Talk</button><button id="jump">⬆ Jump</button><button id="run">Run: OFF</button><button id="camera">TPP / FPP</button></div>
+</div>
+<div id="start"><div id="card"><h1>REALMS OF ELDORIA</h1><div style="letter-spacing:3px;color:#a9d4bd;font-size:11px">A FANTASY RPG ADVENTURE</div><p>একটি রহস্যময় রাজ্য ঘুরে দেখো, গিল্ড থেকে মিশন নাও, দানবদের হারাও, বুক থেকে সোনা সংগ্রহ করো এবং Ashen Crypt-এর বসকে পরাজিত করো।</p><p><b>মোবাইল:</b> বাম পাশের জয়স্টিক দিয়ে চলাফেরা, ডান পাশের বোতাম দিয়ে আক্রমণ ও কাজ করো।<br><b>কম্পিউটার:</b> WASD, Space, Shift, J, E, V</p><button id="play">Enter the Realm</button></div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+let W=0,H=0,scale=1;function resize(){W=c.width=innerWidth*devicePixelRatio;H=c.height=innerHeight*devicePixelRatio;scale=devicePixelRatio}addEventListener('resize',resize);resize();
+const p={x:0,y:120,hp:100,xp:0,gold:0,loot:0,face:0,attack:0,jump:0};let keys={},run=false,fpp=false,started=false,mission=false,done=false,boss=false,won=false,camX=0,camY=0,toastTimer=0;
+const enemies=[{x:-90,y:-360,hp:3},{x:100,y:-420,hp:3},{x:10,y:-500,hp:3},{x:-130,y:-580,hp:3},{x:120,y:-650,hp:3}];
+const chests=[{x:150,y:100,open:false},{x:-150,y:20,open:false},{x:0,y:-710,open:false}];
+const trees=[];for(let i=0;i<75;i++){let x=(Math.random()-.5)*1000,y=-100-Math.random()*900;if(Math.abs(x)>210)trees.push({x,y,s:.7+Math.random()*.7})}
+const npc={x:0,y:20};
+function say(s){let m=document.getElementById('msg');m.textContent=s;m.style.opacity=1;toastTimer=2.2}
+function updateHud(){for(let [id,v] of Object.entries({hp:p.hp,xp:p.xp,gold:p.gold,loot:p.loot,lv:1+Math.floor(p.xp/100)}))document.getElementById(id).textContent=v}
+function interact(){if(!started)return;if(dist(p,npc)<65){if(!mission){mission=true;document.getElementById('questText').textContent='Ashen Crypt থেকে ৩টি দানব হারিয়ে Guild Master-এর কাছে ফেরো।';say('Guild mission accepted!')}else if(done){p.gold+=30;p.xp+=60;mission=false;done=false;document.getElementById('questText').textContent='Guild Master-এর কাছে যাও এবং E চাপো।';say('Mission reward: +30 gold, +60 XP');updateHud()}else say('Guild Master: Crypt-এর দানবদের হারাও!');return}
+let chest=chests.find(a=>!a.open&&dist(p,a)<48);if(chest){chest.open=true;p.loot++;p.gold+=5;updateHud();say('Chest opened: +5 gold');return}
+if(p.y< -650&&Math.abs(p.x)<170){if(!boss){boss=true;enemies.push({x:0,y:-830,hp:10,boss:true})}say('ASHEN CRYPT! Warden is awake!');return}say('কাছাকাছি কথা বলার মতো কেউ বা কিছু নেই।')}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function attack(){if(!started||p.attack>0)return;p.attack=.25;let hit=false;for(let e of enemies){if(e.hp<=0)continue;if(dist(p,e)<90){e.hp--;hit=true;if(e.hp<=0){p.xp+=e.boss?100:20;p.gold+=e.boss?50:3;if(e.boss){won=true;say('CRYPT WARDEN DEFEATED!')}if(mission&&!done&&enemies.filter(q=>!q.boss&&q.hp<=0).length>=3){done=true;document.getElementById('questText').textContent='মিশন সম্পন্ন! Guild Master-এর কাছে ফেরো।';say('Mission complete! Return to Guild.')}updateHud()}}}if(!hit)say('তোমার আঘাত লক্ষ্যভ্রষ্ট হয়েছে।')}
+function roundRect(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function world(){ctx.fillStyle='#416b43';ctx.fillRect(-10000,-10000,20000,20000);
+ // path
+ ctx.fillStyle='#9a8969';ctx.fillRect(-65,-10000,130,20000);ctx.fillRect(-10000,-75,20000,150);
+ // kingdom houses
+ for(let [x,y] of [[-160,120],[150,130],[-180,-70],[180,-90]]){ctx.fillStyle='#79523a';ctx.fillRect(x-35,y-28,70,56);ctx.fillStyle='#8c3d34';ctx.beginPath();ctx.moveTo(x-45,y-28);ctx.lineTo(x,y-70);ctx.lineTo(x+45,y-28);ctx.fill();ctx.fillStyle='#35251d';ctx.fillRect(x-9,y+1,18,27)}
+ // guild hall
+ ctx.fillStyle='#725b40';ctx.fillRect(-85,-25,170,85);ctx.fillStyle='#803d34';ctx.beginPath();ctx.moveTo(-100,-25);ctx.lineTo(0,-100);ctx.lineTo(100,-25);ctx.fill();text('GUILD HALL',0,-110,'#ffe5a0',18);
+ // forest
+ for(let t of trees){ctx.fillStyle='#5b3b26';ctx.fillRect(t.x-5,t.y,10,25);ctx.fillStyle='#1e5136';ctx.beginPath();ctx.arc(t.x,t.y-8,19*t.s,0,Math.PI*2);ctx.fill()}
+ // dungeon
+ ctx.fillStyle='#35383b';ctx.fillRect(-175,-710,350,65);ctx.fillStyle='#a9aeb0';ctx.fillRect(-145,-704,290,9);text('ASHEN CRYPT',0,-735,'#f5d58c',20);
+ for(let i=0;i<5;i++){ctx.fillStyle='#55595b';ctx.fillRect(-135+i*67,-705,18,65)}
+ text('WHISPERING WOODS',-280,-300,'#d4e5c5',18);
+ // chests
+ for(let a of chests){ctx.fillStyle=a.open?'#514537':'#98602c';ctx.fillRect(a.x-16,a.y-12,32,24);ctx.fillStyle='#e4bf55';ctx.fillRect(a.x-16,a.y-2,32,5);if(!a.open)text('CHEST',a.x,a.y-22,'#ffe7a1',10)}
+ // npc
+ person(npc.x,npc.y,'#d2ad55');text('GUILD MASTER',npc.x,npc.y-42,'#ffe5a0',12);
+ // enemies
+ for(let e of enemies)if(e.hp>0){person(e.x,e.y,e.boss?'#712c72':'#a7443b',e.boss?1.5:1);ctx.fillStyle='#261b1b';ctx.fillRect(e.x-19,e.y-35,38,5);ctx.fillStyle='#e34c47';ctx.fillRect(e.x-19,e.y-35,38*e.hp/(e.boss?10:3),5);text(e.boss?'CRYPT WARDEN':'Monster',e.x,e.y-45,'#ffd5c5',10)}
+}
+function text(s,x,y,color,size){ctx.font=`bold ${size}px system-ui`;ctx.textAlign='center';ctx.fillStyle='#172019';ctx.fillText(s,x+1,y+1);ctx.fillStyle=color;ctx.fillText(s,x,y)}
+function person(x,y,color,s=1){ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(x,y+13,17*s,7*s,0,0,7);ctx.fill();ctx.fillStyle=color;ctx.fillRect(x-12*s,y-15*s,24*s,29*s);ctx.fillStyle='#e5b68b';ctx.beginPath();ctx.arc(x,y-24*s,10*s,0,7);ctx.fill();ctx.fillStyle='#26323a';ctx.fillRect(x-11*s,y+12*s,8*s,13*s);ctx.fillRect(x+3*s,y+12*s,8*s,13*s)}
+function draw(){ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,innerWidth,innerHeight);let zoom=fpp?.75:1;let sx=innerWidth/2-p.x*zoom,sy=innerHeight/2-p.y*zoom;ctx.save();ctx.translate(sx,sy);ctx.scale(zoom,zoom);world();person(p.x,p.y,'#397b9a');if(p.attack>0){ctx.strokeStyle='#f5e28b';ctx.lineWidth=7;ctx.beginPath();ctx.arc(p.x+Math.sin(p.face)*20,p.y-Math.cos(p.face)*20,48,-1,1);ctx.stroke()}ctx.restore();if(fpp){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(innerWidth/2-8,innerHeight/2);ctx.lineTo(innerWidth/2+8,innerHeight/2);ctx.moveTo(innerWidth/2,innerHeight/2-8);ctx.lineTo(innerWidth/2,innerHeight/2+8);ctx.stroke()}}
+let last=0;function loop(t){let dt=Math.min((t-last)/1000,.04);last=t;if(started){let dx=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0),dy=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0);let len=Math.hypot(dx,dy)||1,speed=(run||keys.ShiftLeft?230:145)*dt;p.x+=dx/len*speed;p.y+=dy/len*speed;p.x=Math.max(-650,Math.min(650,p.x));p.y=Math.max(-950,Math.min(400,p.y));if(dx||dy)p.face=Math.atan2(dx,-dy);p.attack=Math.max(0,p.attack-dt);if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)document.getElementById('msg').style.opacity=0}if(p.hp<=0)say('তুমি পরাজিত! পৃষ্ঠা রিফ্রেশ করে আবার শুরু করো।');document.getElementById('zone').textContent=p.y< -650?'Ashen Crypt':p.y< -150?'Whispering Woods':'Kingdom'}draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+document.getElementById('play').onclick=()=>{started=true;document.getElementById('start').style.display='none';say('স্বাগতম, Adventurer! Guild Master-এর কাছে যাও।')};
+document.getElementById('attack').onclick=attack;document.getElementById('interact').onclick=interact;document.getElementById('jump').onclick=()=>say('Jump!');document.getElementById('run').onclick=()=>{run=!run;document.getElementById('run').textContent='Run: '+(run?'ON':'OFF')};document.getElementById('camera').onclick=()=>{fpp=!fpp;document.getElementById('mode').textContent=fpp?'FPP':'TPP'};
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyE')interact();if(e.code==='KeyJ')attack();if(e.code==='KeyV'){fpp=!fpp;document.getElementById('mode').textContent=fpp?'FPP':'TPP'}if(e.code==='Space')say('Jump!')});addEventListener('keyup',e=>keys[e.code]=false);
+let stick=document.getElementById('stick'),nub=document.getElementById('nub'),active=false;stick.addEventListener('pointerdown',e=>{active=true;stick.setPointerCapture(e.pointerId);moveJoy(e)});stick.addEventListener('pointermove',e=>{if(active)moveJoy(e)});function moveJoy(e){let r=stick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,l=Math.hypot(x,y),k=Math.min(1,42/(l||1));x*=k;y*=k;nub.style.transform=`translate(${x}px,${y}px)`;keys.KeyA=x< -10;keys.KeyD=x>10;keys.KeyW=y< -10;keys.KeyS=y>10}function release(){active=false;keys.KeyA=keys.KeyD=keys.KeyW=keys.KeyS=false;nub.style.transform=''}stick.addEventListener('pointerup',release);stick.addEventListener('pointercancel',release);
+})();
+</script>
+</body></html>
